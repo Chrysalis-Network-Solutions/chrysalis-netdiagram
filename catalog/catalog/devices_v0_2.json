@@ -1,0 +1,203 @@
+{
+  "version": "0.2",
+  "devices": [
+    {
+      "id": "mikrotik-l009",
+      "vendor": "mikrotik",
+      "model": "L009UiGS-2HaxD-IN",
+      "type": "router",
+      "default_label": "MikroTik L009",
+      "poe_out": true,
+      "interfaces": ["sfp", "ether1", "ether2-8", "wifi-2.4g"]
+    },
+    {
+      "id": "mikrotik-hex-s",
+      "vendor": "mikrotik",
+      "model": "hEX S",
+      "type": "router",
+      "default_label": "MikroTik hEX S",
+      "poe_out": true,
+      "interfaces": ["sfp", "ether1-5"]
+    },
+    {
+      "id": "mikrotik-hap-lite",
+      "vendor": "mikrotik",
+      "model": "hAP lite",
+      "type": "router",
+      "default_label": "MikroTik hAP lite",
+      "poe_out": false,
+      "interfaces": ["ether1-4", "wifi-2.4g"]
+    },
+    {
+      "id": "mikrotik-hap-ac2",
+      "vendor": "mikrotik",
+      "model": "hAP ac2",
+      "type": "router",
+      "default_label": "MikroTik hAP ac2",
+      "poe_out": false,
+      "interfaces": ["ether1-5", "wifi-dual"]
+    },
+    {
+      "id": "mikrotik-ccr2216",
+      "vendor": "mikrotik",
+      "model": "CCR2216-1G-12XS-2XQ",
+      "type": "router",
+      "default_label": "MikroTik CCR2216",
+      "poe_out": false,
+      "interfaces": ["1g", "25g-sfp28", "100g-qsfp28"]
+    },
+    {
+      "id": "mikrotik-sxt-lte6",
+      "vendor": "mikrotik",
+      "model": "SXT LTE6",
+      "type": "router",
+      "default_label": "SXT LTE6",
+      "poe_in": true,
+      "interfaces": ["lte", "ether1-2"]
+    },
+    {
+      "id": "starlink-mini",
+      "vendor": "starlink",
+      "model": "Mini",
+      "type": "router",
+      "default_label": "Starlink Mini",
+      "poe_in": false,
+      "interfaces": ["sat", "lan"]
+    },
+    {
+      "id": "tplink-sg2008p",
+      "vendor": "tp-link",
+      "model": "SG2008P",
+      "type": "switch",
+      "default_label": "Omada SG2008P (8P PoE)",
+      "poe_out": true,
+      "interfaces": ["4x-1g-non-poe", "4x-1g-poe+"]
+    },
+    {
+      "id": "ruckus-icx",
+      "vendor": "ruckus",
+      "model": "ICX",
+      "type": "switch",
+      "default_label": "Ruckus ICX",
+      "poe_out": true,
+      "interfaces": ["1g-poe", "10g-sfp+"]
+    },
+    {
+      "id": "generic-poe-switch",
+      "vendor": "generic",
+      "model": "Switch L2/L3 PoE",
+      "type": "switch",
+      "default_label": "Switch PoE",
+      "poe_out": true,
+      "interfaces": ["1g-poe", "uplink"]
+    },
+    {
+      "id": "tplink-eap115",
+      "vendor": "tp-link",
+      "model": "EAP115",
+      "type": "ap",
+      "default_label": "Omada EAP115",
+      "poe_in": true,
+      "interfaces": ["100m-poe", "wifi-2.4g"]
+    },
+    {
+      "id": "tplink-eap225",
+      "vendor": "tp-link",
+      "model": "EAP225",
+      "type": "ap",
+      "default_label": "Omada EAP225",
+      "poe_in": true,
+      "interfaces": ["1g-poe", "wifi-5"]
+    },
+    {
+      "id": "tplink-eap225-outdoor",
+      "vendor": "tp-link",
+      "model": "EAP225-Outdoor",
+      "type": "ap",
+      "default_label": "Omada EAP225-Outdoor",
+      "poe_in": true,
+      "interfaces": ["1g-poe", "wifi-5"]
+    },
+    {
+      "id": "tplink-eap610-outdoor",
+      "vendor": "tp-link",
+      "model": "EAP610-Outdoor",
+      "type": "ap",
+      "default_label": "Omada EAP610-Outdoor",
+      "poe_in": true,
+      "interfaces": ["1g-poe", "wifi-6"]
+    },
+    {
+      "id": "tplink-eap650",
+      "vendor": "tp-link",
+      "model": "EAP650",
+      "type": "ap",
+      "default_label": "Omada EAP650",
+      "poe_in": true,
+      "interfaces": ["1g-poe", "wifi-6"]
+    },
+    {
+      "id": "tplink-eap650-outdoor",
+      "vendor": "tp-link",
+      "model": "EAP650-Outdoor",
+      "type": "ap",
+      "default_label": "Omada EAP650-Outdoor",
+      "poe_in": true,
+      "interfaces": ["2.5g-poe", "wifi-6"]
+    },
+    {
+      "id": "tplink-eap653",
+      "vendor": "tp-link",
+      "model": "EAP653",
+      "type": "ap",
+      "default_label": "Omada EAP653",
+      "poe_in": true,
+      "interfaces": ["1g-poe", "wifi-6"]
+    },
+    {
+      "id": "ruckus-r350",
+      "vendor": "ruckus",
+      "model": "R350",
+      "type": "ap",
+      "default_label": "Ruckus R350",
+      "poe_in": true,
+      "interfaces": ["1g-poe", "wifi-6"]
+    },
+    {
+      "id": "generic-wifi-ap",
+      "vendor": "generic",
+      "model": "Wi-Fi AP",
+      "type": "ap",
+      "default_label": "AP Wi-Fi Genérico",
+      "poe_in": true,
+      "interfaces": ["lan-poe", "wifi"]
+    },
+    {
+      "id": "generic-minipc-server",
+      "vendor": "generic",
+      "model": "Mini PC Server Ligero",
+      "type": "server",
+      "default_label": "Mini PC Server",
+      "poe_in": false,
+      "interfaces": ["1g-lan", "docker-host"]
+    },
+    {
+      "id": "synology-nas",
+      "vendor": "synology",
+      "model": "NAS",
+      "type": "server",
+      "default_label": "Synology NAS",
+      "poe_in": false,
+      "interfaces": ["1g-lan", "smb-nfs-docker"]
+    },
+    {
+      "id": "generic-ip-camera",
+      "vendor": "generic",
+      "model": "Cámara IP",
+      "type": "camera",
+      "default_label": "Cámara IP",
+      "poe_in": true,
+      "interfaces": ["100m-1g-poe", "wifi"]
+    }
+  ]
+}
