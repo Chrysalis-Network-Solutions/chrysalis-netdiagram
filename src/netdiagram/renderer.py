@@ -1,132 +1,174 @@
-import html
-from collections import defaultdict
-from typing import Dict, List, Tuple
-from .models import CableType, Device, DeviceType, NetworkDiagram
+from html import escape
+from pathlib import Path
+from typing import Optional, Union
 
-CABLE_STYLES = {
-    CableType.FIBER: {"stroke": "#0066CC", "dasharray": "none", "label": "Fibra"},
-    CableType.UTP: {"stroke": "#1E8E3E", "dasharray": "none", "label": "UTP"},
-    CableType.COAX: {"stroke": "#E37400", "dasharray": "8,4", "label": "Coax"},
-    CableType.WIRELESS: {"stroke": "#7B1FA2", "dasharray": "3,3", "label": "RF"},
-}
-
-TIER_ORDER = {
-    DeviceType.ROUTER: 0,
-    DeviceType.FIREWALL: 0,
-    DeviceType.SWITCH: 1,
-    DeviceType.AP: 2,
-    DeviceType.SERVER: 2,
-    DeviceType.CAMERA: 2,
-    DeviceType.TERMINAL: 2,
-}
+from .brand_template import (
+    LINK_STYLES,
+    render_brand_defs,
+    render_footer,
+    render_header_and_card,
+    render_svg_open,
+)
+from .layout import DiagramLayout, build_single_floor_layout
+from .models import NetworkDiagram
 
 
-def render_svg(diagram: NetworkDiagram) -> str:
-    node_w, node_h = 176, 74
-    gap_x = 48
-    gap_y = 110
-    margin_x, margin_y = 36, 70
+def _render_device_icon(dtype: str, cx: float, cy: float, scale: float = 1.0) -> str:
+    s = scale
+    if dtype == "camera":
+        return (
+            f'<g transform="translate({cx:.1f},{cy:.1f}) scale({s:.3f})">'
+            f'<rect x="-13" y="-8" width="20" height="15" rx="3" fill="#1e293b" stroke="#0f172a" stroke-width="1.5"/>'
+            f'<polygon points="7,-4 15,-8 15,7 7,3" fill="#334155" stroke="#0f172a" stroke-width="1.5"/>'
+            f'<circle cx="-4" cy="-0.5" r="3.5" fill="#38bdf8"/>'
+            f"</g>"
+        )
+    if dtype == "ap":
+        return (
+            f'<g transform="translate({cx:.1f},{cy:.1f}) scale({s:.3f})">'
+            f'<circle cx="0" cy="0" r="13" fill="#0f766e" stroke="#115e59" stroke-width="1.5"/>'
+            f'<path d="M -7,-2 A 9,9 0 0 1 7,-2" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>'
+            f'<circle cx="0" cy="4" r="2.2" fill="#ffffff"/>'
+            f"</g>"
+        )
+    if dtype == "router":
+        return (
+            f'<g transform="translate({cx:.1f},{cy:.1f}) scale({s:.3f})">'
+            f'<rect x="-15" y="-9" width="30" height="18" rx="4" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="1.5"/>'
+            f'<circle cx="-7" cy="0" r="2.2" fill="#93c5fd"/>'
+            f'<circle cx="0" cy="0" r="2.2" fill="#93c5fd"/>'
+            f'<circle cx="7" cy="0" r="2.2" fill="#93c5fd"/>'
+            f"</g>"
+        )
+    if dtype == "switch":
+        return (
+            f'<g transform="translate({cx:.1f},{cy:.1f}) scale({s:.3f})">'
+            f'<rect x="-16" y="-8" width="32" height="16" rx="3" fill="#0369a1" stroke="#0c4a6e" stroke-width="1.5"/>'
+            f'<rect x="-11" y="-3" width="4" height="6" fill="#bae6fd"/>'
+            f'<rect x="-4" y="-3" width="4" height="6" fill="#bae6fd"/>'
+            f'<rect x="3" y="-3" width="4" height="6" fill="#bae6fd"/>'
+            f'<rect x="10" y="-3" width="4" height="6" fill="#bae6fd"/>'
+            f"</g>"
+        )
+    if dtype == "server":
+        return (
+            f'<g transform="translate({cx:.1f},{cy:.1f}) scale({s:.3f})">'
+            f'<rect x="-12" y="-13" width="24" height="26" rx="3" fill="#312e81" stroke="#1e1b4b" stroke-width="1.5"/>'
+            f'<line x1="-7" y1="-6" x2="7" y2="-6" stroke="#a5b4fc" stroke-width="2"/>'
+            f'<line x1="-7" y1="1" x2="7" y2="1" stroke="#a5b4fc" stroke-width="2"/>'
+            f'<circle cx="6" cy="8" r="2" fill="#34d399"/>'
+            f"</g>"
+        )
+    if dtype == "satellite":
+        return (
+            f'<g transform="translate({cx:.1f},{cy:.1f}) scale({s:.3f})">'
+            f'<path d="M -12,6 A 14,14 0 0 1 12,6 Z" fill="#0284c7" stroke="#0369a1" stroke-width="1.5"/>'
+            f'<line x1="0" y1="-8" x2="7" y2="-16" stroke="#0f172a" stroke-width="1.8"/>'
+            f'<circle cx="7" cy="-16" r="2.5" fill="#f59e0b"/>'
+            f"</g>"
+        )
+    if dtype == "fiber_link":
+        return (
+            f'<g transform="translate({cx:.1f},{cy:.1f}) scale({s:.3f})">'
+            f'<rect x="-14" y="-8" width="28" height="16" rx="4" fill="#92400e" stroke="#78350f" stroke-width="1.5"/>'
+            f'<circle cx="-5" cy="0" r="2.5" fill="#fde68a"/>'
+            f'<circle cx="5" cy="0" r="2.5" fill="#fde68a"/>'
+            f"</g>"
+        )
+    return (
+        f'<g transform="translate({cx:.1f},{cy:.1f}) scale({s:.3f})">'
+        f'<rect x="-13" y="-10" width="26" height="20" rx="4" fill="#334155" stroke="#0f172a" stroke-width="1.5"/>'
+        f'<circle cx="0" cy="0" r="3" fill="#e2e8f0"/>'
+        f"</g>"
+    )
 
-    tiers: Dict[int, List[Device]] = defaultdict(list)
-    for dev in diagram.devices:
-        tier = TIER_ORDER.get(dev.type, 1)
-        tiers[tier].append(dev)
 
-    active_tiers = [tiers[t] for t in sorted(tiers.keys()) if tiers[t]]
-    max_cols = max((len(row) for row in active_tiers), default=1)
-    num_rows = max(1, len(active_tiers))
-
-    content_w = max_cols * node_w + max(0, max_cols - 1) * gap_x
-    width = max(760, margin_x * 2 + content_w)
-    height = margin_y + num_rows * node_h + max(0, num_rows - 1) * gap_y + 70
-
-    coords: Dict[str, Tuple[float, float]] = {}
-    for row_idx, row_devs in enumerate(active_tiers):
-        row_w = len(row_devs) * node_w + max(0, len(row_devs) - 1) * gap_x
-        start_x = (width - row_w) / 2.0
-        y = margin_y + row_idx * (node_h + gap_y)
-        for col_idx, dev in enumerate(row_devs):
-            x = start_x + col_idx * (node_w + gap_x)
-            coords[dev.id] = (x, y)
-
-    area_txt = f" | Área: {diagram.site.area_sqm:g} m²" if diagram.site.area_sqm else ""
-    title = html.escape(f"{diagram.site.name}{area_txt}")
-
-    parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.0f}" height="{height:.0f}" '
-        f'viewBox="0 0 {width:.0f} {height:.0f}" '
-        f'style="font-family: system-ui, -apple-system, sans-serif; background:#FAFAFA;">',
-        f'<text x="24" y="34" font-size="16" font-weight="700" fill="#1F2937">{title}</text>',
+def render_diagram_svg_from_layout(layout: DiagramLayout) -> str:
+    metrics = layout.metrics
+    parts: list[str] = [
+        render_svg_open(metrics),
+        render_brand_defs(metrics),
     ]
-
-    # 1. Enlaces
-    for link in diagram.links:
-        x1, y1 = coords[link.source]
-        x2, y2 = coords[link.target]
-        sx, sy = x1 + node_w / 2.0, y1 + node_h / 2.0
-        tx, ty = x2 + node_w / 2.0, y2 + node_h / 2.0
-
-        style = CABLE_STYLES[link.cable_type]
-        dash = f' stroke-dasharray="{style["dasharray"]}"' if style["dasharray"] != "none" else ""
-        parts.append(
-            f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{tx:.1f}" y2="{ty:.1f}" '
-            f'stroke="{style["stroke"]}" stroke-width="3"{dash} />'
+    parts.extend(
+        render_header_and_card(
+            metrics=metrics,
+            site_name=layout.site_name,
+            w_m=layout.width_m,
+            l_m=layout.length_m,
+            area_sqm=layout.area_sqm,
         )
+    )
 
-        mx, my = (sx + tx) / 2.0, (sy + ty) / 2.0 - 8
-        meta = [style["label"]]
-        if link.speed:
-            meta.append(link.speed)
-        if link.length_m is not None:
-            meta.append(f"{link.length_m:g}m")
-        else:
-            meta.append("metraje TBD")
-        label_txt = html.escape(" · ".join(meta))
-
-        box_w = max(112, len(label_txt) * 6.6 + 16)
+    # Cableado y enlaces ortogonales (sin cajas de zona)
+    for ll in layout.links:
+        st = LINK_STYLES.get(ll.spec.link_type)
+        color = st.color if st else "#2563eb"
+        dash = f' stroke-dasharray="{st.dash}"' if (st and st.dash) else ""
+        pts_str = " ".join(f"{x:.1f},{y:.1f}" for x, y in ll.points)
         parts.append(
-            f'<rect x="{mx - box_w / 2:.1f}" y="{my - 13:.1f}" width="{box_w:.1f}" height="18" rx="4" '
-            f'fill="#FFFFFF" stroke="{style["stroke"]}" stroke-width="1" />'
-        )
-        parts.append(
-            f'<text x="{mx:.1f}" y="{my:.1f}" font-size="11" font-weight="600" '
-            f'text-anchor="middle" fill="{style["stroke"]}">{label_txt}</text>'
+            f'<polyline points="{pts_str}" fill="none" stroke="{color}" '
+            f'stroke-width="{2.2 * metrics.badge_scale:.2f}" stroke-linejoin="round"{dash}/>'
         )
 
-    # 2. Dispositivos
-    for dev in diagram.devices:
-        x, y = coords[dev.id]
-        label_str = dev.label or f"{dev.vendor} {dev.model}"
+    # Etiquetas de enlaces con separación anti-colisión
+    for ll in layout.links:
+        if not ll.label_pos:
+            continue
+        lx, ly = ll.label_pos
+        st = LINK_STYLES.get(ll.spec.link_type)
+        color = st.color if st else "#2563eb"
+        lbl_w = max(68.0, len(ll.label) * 6.2 + 14.0) * metrics.badge_scale
+        lbl_h = 18.0 * metrics.badge_scale
         parts.append(
-            f'<rect x="{x:.1f}" y="{y:.1f}" width="{node_w}" height="{node_h}" rx="8" '
-            f'fill="#FFFFFF" stroke="#374151" stroke-width="2" />'
+            f'<rect x="{lx - lbl_w * 0.5:.1f}" y="{ly - lbl_h * 0.5:.1f}" '
+            f'width="{lbl_w:.1f}" height="{lbl_h:.1f}" '
+            f'rx="8" fill="#ffffff" stroke="{color}" stroke-width="1.2"/>'
         )
         parts.append(
-            f'<text x="{x + node_w / 2:.1f}" y="{y + 24:.1f}" font-size="12" font-weight="700" '
-            f'text-anchor="middle" fill="#111827">{html.escape(label_str)}</text>'
-        )
-        parts.append(
-            f'<text x="{x + node_w / 2:.1f}" y="{y + 42:.1f}" font-size="11" '
-            f'text-anchor="middle" fill="#4B5563">{html.escape(dev.vendor)} · {html.escape(dev.model)}</text>'
-        )
-        parts.append(
-            f'<text x="{x + node_w / 2:.1f}" y="{y + 58:.1f}" font-size="10" '
-            f'text-anchor="middle" fill="#6B7280">[{html.escape(dev.type.value)}]</text>'
+            f'<text x="{lx:.1f}" y="{ly + 3.8:.1f}" fill="#0f172a" '
+            f'font-size="{10.2 * metrics.badge_scale:.1f}" font-weight="600" '
+            f'text-anchor="middle">{escape(ll.label)}</text>'
         )
 
-    # 3. Leyenda
-    lx = 24.0
-    ly = height - 22.0
-    for _, st in CABLE_STYLES.items():
-        dash = f' stroke-dasharray="{st["dasharray"]}"' if st["dasharray"] != "none" else ""
+    # Dispositivos y etiquetas de nombre
+    for ld in layout.devices.values():
+        parts.append(_render_device_icon(ld.spec.type, ld.cx, ld.cy, scale=metrics.obj_scale))
+        d_txt = escape(ld.spec.label)
+        d_w = max(58.0, len(d_txt) * 6.2 + 12.0) * metrics.badge_scale
+        pill_y = ld.cy + 18.0 * metrics.obj_scale
         parts.append(
-            f'<line x1="{lx:.1f}" y1="{ly - 4:.1f}" x2="{lx + 24:.1f}" y2="{ly - 4:.1f}" '
-            f'stroke="{st["stroke"]}" stroke-width="3"{dash} />'
+            f'<rect x="{ld.cx - d_w * 0.5:.1f}" y="{pill_y:.1f}" '
+            f'width="{d_w:.1f}" height="{17.0 * metrics.badge_scale:.1f}" '
+            f'rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.1"/>'
         )
         parts.append(
-            f'<text x="{lx + 30:.1f}" y="{ly:.1f}" font-size="11" fill="#374151">{st["label"]}</text>'
+            f'<text x="{ld.cx:.1f}" y="{pill_y + 12.0 * metrics.badge_scale:.1f}" fill="#0f172a" '
+            f'font-size="{10.5 * metrics.badge_scale:.1f}" font-weight="600" text-anchor="middle">{d_txt}</text>'
         )
-        lx += 92.0
 
+    parts.extend(render_footer(metrics))
     parts.append("</svg>")
     return "\n".join(parts)
+
+
+def render_diagram_svg(diagram: NetworkDiagram) -> str:
+    layout = build_single_floor_layout(diagram)
+    return render_diagram_svg_from_layout(layout)
+
+
+def save_diagram_svg(diagram: NetworkDiagram, output_path: Union[str, Path]) -> Path:
+    svg_content = render_diagram_svg(diagram)
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(svg_content, encoding="utf-8")
+    return out
+
+
+def render_svgs_by_floor(
+    diagram: NetworkDiagram,
+    output_prefix: Optional[Union[str, Path]] = None,
+) -> dict[int, str]:
+    svg_content = render_diagram_svg(diagram)
+    if output_prefix is not None:
+        save_diagram_svg(diagram, output_prefix)
+    return {1: svg_content}

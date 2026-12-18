@@ -1,145 +1,154 @@
-import json
-from enum import Enum
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field, model_validator
 
 
-class DeviceType(str, Enum):
-    ROUTER = "router"
-    SWITCH = "switch"
-    AP = "ap"
-    FIREWALL = "firewall"
-    SERVER = "server"
-    TERMINAL = "terminal"
-    CAMERA = "camera"
+DeviceType = Literal[
+    "router",
+    "switch",
+    "ap",
+    "camera",
+    "server",
+    "terminal",
+    "satellite",
+    "fiber_link",
+]
+
+LinkType = Literal["utp", "fiber", "coax", "wifi"]
+LayoutDirection = Literal["auto", "horizontal", "vertical"]
+VerticalOrder = Literal["top_down", "bottom_up"]
+SpatialPosition = Literal[
+    "top_left",
+    "top_right",
+    "bottom_left",
+    "bottom_right",
+    "center",
+    "near_stack",
+    "top",
+    "bottom",
+    "left",
+    "right",
+]
+
+_POSITION_ALIASES = {
+    "top_left": "top_left",
+    "top-left": "top_left",
+    "upper_left": "top_left",
+    "esquina_superior_izquierda": "top_left",
+    "top_right": "top_right",
+    "top-right": "top_right",
+    "upper_right": "top_right",
+    "esquina_superior_derecha": "top_right",
+    "bottom_left": "bottom_left",
+    "bottom-left": "bottom_left",
+    "lower_left": "bottom_left",
+    "esquina_inferior_izquierda": "bottom_left",
+    "bottom_right": "bottom_right",
+    "bottom-right": "bottom_right",
+    "lower_right": "bottom_right",
+    "esquina_inferior_derecha": "bottom_right",
+    "center": "center",
+    "centre": "center",
+    "centro": "center",
+    "near_stack": "near_stack",
+    "near-stack": "near_stack",
+    "at_stack": "near_stack",
+    "stack": "near_stack",
+    "top": "top",
+    "arriba": "top",
+    "bottom": "bottom",
+    "abajo": "bottom",
+    "left": "left",
+    "izquierda": "left",
+    "right": "right",
+    "derecha": "right",
+}
 
 
-class CableType(str, Enum):
-    FIBER = "fiber"
-    UTP = "utp"
-    COAX = "coax"
-    WIRELESS = "wireless"
+class SiteSpec(BaseModel):
+    name: str = Field(default="Sitio de Red", min_length=1)
+    width_m: Optional[float] = Field(default=30.0, gt=0)
+    length_m: Optional[float] = Field(default=20.0, gt=0)
+    area_sqm: Optional[float] = Field(default=None, gt=0)
+    scale_px_per_m: float = Field(default=12.0, gt=0)
+    layout_direction: LayoutDirection = Field(default="auto")
+    vertical_order: VerticalOrder = Field(default="top_down")
+
+    @model_validator(mode="after")
+    def _compute_area(self) -> "SiteSpec":
+        if self.area_sqm is None and self.width_m and self.length_m:
+            self.area_sqm = round(float(self.width_m) * float(self.length_m), 1)
+        return self
 
 
-class CatalogEntry(BaseModel):
-    id: str
-    vendor: str
-    model: str
-    type: DeviceType
-    default_label: str
-    poe_in: bool = False
-    poe_out: bool = False
-    interfaces: List[str] = Field(default_factory=list)
+class ZoneSpec(BaseModel):
+    name: str = Field(..., min_length=1)
+    floor_level: int = Field(default=1)
+    layout_hint: Optional[str] = Field(default=None)
+
+    @model_validator(mode="after")
+    def _force_single_floor(self) -> "ZoneSpec":
+        self.floor_level = 1
+        return self
 
 
-class Catalog:
-    def __init__(self, entries: List[CatalogEntry]):
-        self.entries = entries
-        self._by_vendor_model: Dict[Tuple[str, str], CatalogEntry] = {
-            (e.vendor.strip().lower(), e.model.strip().lower()): e for e in entries
-        }
+class DeviceSpec(BaseModel):
+    id: str = Field(..., min_length=1)
+    label: str = Field(..., min_length=1)
+    type: DeviceType = Field(default="terminal")
+    zone: str = Field(default="General", min_length=1)
+    floor_level: int = Field(default=1)
+    stack_group: Optional[str] = Field(default=None)
+    position: Optional[SpatialPosition] = Field(default=None)
 
+    @model_validator(mode="before")
     @classmethod
-    def from_json(cls, path: Path) -> "Catalog":
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        entries = [CatalogEntry(**item) for item in raw.get("devices", [])]
-        return cls(entries)
+    def _normalize_position_before(cls, data: object) -> object:
+        if isinstance(data, dict) and "position" in data:
+            raw_pos = data.get("position")
+            if isinstance(raw_pos, str):
+                key = raw_pos.strip().lower().replace(" ", "_")
+                data = {**data, "position": _POSITION_ALIASES.get(key)}
+            elif raw_pos is not None:
+                data = {**data, "position": None}
+        return data
 
-    def get(self, vendor: str, model: str) -> Optional[CatalogEntry]:
-        return self._by_vendor_model.get((vendor.strip().lower(), model.strip().lower()))
-
-
-DEFAULT_CATALOG_PATH = Path(__file__).resolve().parents[2] / "catalog" / "devices_v0_2.json"
-
-
-class SiteInfo(BaseModel):
-    name: str = Field(..., min_length=1, description="Nombre del sitio o proyecto")
-    area_sqm: Optional[float] = Field(
-        None, gt=0, description="Área en m2 solo si el usuario la indicó explícitamente"
-    )
+    @model_validator(mode="after")
+    def _force_single_floor(self) -> "DeviceSpec":
+        self.floor_level = 1
+        return self
 
 
-class Device(BaseModel):
-    id: str = Field(..., pattern=r"^[a-z0-9\-]+$", description="ID único en minúsculas, ej. sw-01")
-    label: Optional[str] = Field(None, description="Etiqueta visible en el diagrama")
-    type: DeviceType
-    vendor: str = Field(..., description="Fabricante, ej. mikrotik, tp-link, starlink, ruckus, synology, generic")
-    model: str = Field(..., description="Modelo exacto del catálogo")
+class LinkSpec(BaseModel):
+    source: str = Field(..., min_length=1)
+    target: str = Field(..., min_length=1)
+    link_type: LinkType = Field(default="utp")
+    length_m: Optional[float] = Field(default=None, gt=0)
+    estimated_length: bool = Field(default=True)
 
-
-class Link(BaseModel):
-    source: str = Field(..., description="ID del dispositivo origen")
-    target: str = Field(..., description="ID del dispositivo destino")
-    cable_type: CableType
-    length_m: Optional[float] = Field(
-        None, gt=0, description="Longitud en metros solo si fue especificada; null si se desconoce"
-    )
-    speed: Optional[str] = Field(None, description="Ej. 100M, 1G, 10G")
+    @model_validator(mode="after")
+    def _sync_estimate_flag(self) -> "LinkSpec":
+        if self.length_m is not None and self.length_m > 0:
+            self.estimated_length = False
+        return self
 
 
 class NetworkDiagram(BaseModel):
-    site: SiteInfo
-    devices: List[Device] = Field(..., min_length=1)
-    links: List[Link] = Field(default_factory=list)
+    site: SiteSpec = Field(default_factory=SiteSpec)
+    zones: List[ZoneSpec] = Field(default_factory=list)
+    devices: List[DeviceSpec] = Field(default_factory=list)
+    links: List[LinkSpec] = Field(default_factory=list)
+    layout_direction: LayoutDirection = Field(default="auto")
+    vertical_order: VerticalOrder = Field(default="top_down")
 
     @model_validator(mode="after")
-    def validate_diagram(self) -> "NetworkDiagram":
-        catalog = Catalog.from_json(DEFAULT_CATALOG_PATH) if DEFAULT_CATALOG_PATH.exists() else None
-        device_map: Dict[str, Device] = {}
+    def _align_direction(self) -> "NetworkDiagram":
+        if self.layout_direction == "auto" and self.site.layout_direction != "auto":
+            self.layout_direction = self.site.layout_direction
+        elif self.site.layout_direction == "auto" and self.layout_direction != "auto":
+            self.site.layout_direction = self.layout_direction
 
-        for dev in self.devices:
-            if dev.id in device_map:
-                raise ValueError(f"ID de dispositivo duplicado: '{dev.id}'")
-
-            if catalog is not None:
-                entry = catalog.get(dev.vendor, dev.model)
-                if entry is None:
-                    raise ValueError(
-                        f"Equipo fuera de catálogo: vendor='{dev.vendor}', model='{dev.model}'"
-                    )
-                if entry.type != dev.type:
-                    raise ValueError(
-                        f"Tipo incongruente para '{dev.vendor} {dev.model}': "
-                        f"recibido '{dev.type.value}', esperado '{entry.type.value}'"
-                    )
-                if not dev.label:
-                    dev.label = entry.default_label
-            elif not dev.label:
-                dev.label = f"{dev.vendor} {dev.model}"
-
-            device_map[dev.id] = dev
-
-        for link in self.links:
-            if link.source not in device_map:
-                raise ValueError(f"Enlace con origen inexistente: '{link.source}'")
-            if link.target not in device_map:
-                raise ValueError(f"Enlace con destino inexistente: '{link.target}'")
-            if link.source == link.target:
-                raise ValueError(f"Enlace circular inválido en '{link.source}'")
-
-            src = device_map[link.source]
-            dst = device_map[link.target]
-            pair = {src.type, dst.type}
-
-            # Regla 1: router no conecta directo a terminal
-            if pair == {DeviceType.ROUTER, DeviceType.TERMINAL}:
-                raise ValueError(
-                    f"Topología inválida: '{src.id}' ({src.type.value}) conectado directo a "
-                    f"'{dst.id}' ({dst.type.value})"
-                )
-
-            # Regla 2: límite físico estándar de 100m en UTP
-            if link.cable_type == CableType.UTP and link.length_m is not None and link.length_m > 100:
-                raise ValueError(
-                    f"Enlace UTP entre '{src.id}' y '{dst.id}' mide {link.length_m}m "
-                    f"(supera el límite estándar de 100m; evalúa fibra o enlace inalámbrico)"
-                )
-
-            # Regla 3: cámara IP no debe conectarse directo a terminal sin switch/router/ap
-            if pair == {DeviceType.CAMERA, DeviceType.TERMINAL}:
-                raise ValueError(
-                    f"Topología inválida: cámara '{src.id}' conectada directo a terminal '{dst.id}'"
-                )
-
+        if self.vertical_order != "top_down":
+            self.site.vertical_order = self.vertical_order
+        elif self.vertical_order != "top_down":
+            self.vertical_order = self.site.vertical_order
         return self
